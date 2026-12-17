@@ -152,7 +152,6 @@
       border-radius: 11px;
       transition: background 0.16s ease;
     }
-
     .history-item-wrap:hover,
     .history-item-wrap.active {
       background: var(--surface-hover);
@@ -422,6 +421,30 @@
       white-space: pre-wrap;
     }
 
+    .img-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      overflow: hidden;
+      max-width: 460px;
+      box-shadow: var(--shadow);
+    }
+
+    .img-card img {
+      display: block;
+      width: 100%;
+      max-height: 300px;
+      object-fit: cover;
+      background: #0d0d0c;
+    }
+
+    .img-caption {
+      padding: 8px 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+
     .code-block {
       background: var(--code-bg);
       border: 1px solid var(--border-strong);
@@ -528,8 +551,7 @@
       background: var(--surface);
       border: 1px solid var(--border-strong);
       border-radius: 22px;
-      padding: 10px
- 12px 10px 15px;
+      padding: 10px 12px 10px 15px;
       display: flex;
       align-items: flex-end;
       gap: 10px;
@@ -646,7 +668,7 @@
 
     <div class="sidebar-footer">
       <span class="live-badge"><span class="live-dot"></span>متاح للعموم</span>
-      <span>v2.3</span>
+      <span>v2.4</span>
     </div>
   </aside>
 
@@ -669,16 +691,15 @@
         <textarea
           id="promptInput"
           rows="1"
-          placeholder="اسأل أي سؤال أو اطلب كوداً برمجياً..."
+          placeholder="اسأل أي سؤال، ابحث عن شيء بصورة، أو اطلب كوداً..."
         ></textarea>
         <button type="submit" class="send-btn" id="sendBtn">إرسال</button>
       </form>
     </div>
   </main>
-
   <script>
     const DEFAULT_TOKEN = "servpilot2026";
-    const STORAGE_KEY = "servpilot_chats_v2_2";
+    const STORAGE_KEY = "servpilot_chats_v2_4";
 
     function loadChatsSafely() {
       try {
@@ -723,7 +744,7 @@
       modePill.textContent = isCode ? "قسم الأكواد والبرمجة" : "وضع المحادثة";
       promptInput.placeholder = isCode
         ? "اكتب سؤالك البرمجي أو الصق كوداً لشرحه وتصحيحه..."
-        : "اسأل أي سؤال أو اطلب فحصاً على السيرفر...";
+        : "اسأل أي سؤال، ابحث عن شيء بصورة، أو اطلب فحصاً...";
       const chat = getActiveChat();
       if (!chat || chat.messages.length === 0) renderWelcome();
     }
@@ -832,6 +853,12 @@
           ]
         : [
             {
+              title: "ابحث عن شيء مع صورة",
+              sub: "مثال: ابحث عن برج إيفل أو الأسد",
+              prompt: "ابحث عن برج إيفل وأعطني نبذة قصيرة",
+              mode: "chat"
+            },
+            {
               title: "اسأل أي سؤال عام",
               sub: "إجابات واضحة ومنظمة بأسلوب ChatGPT",
               prompt: "اشرح لي الفرق بين الواجهة الأمامية والخلفية باختصار ووضوح",
@@ -841,12 +868,6 @@
               title: "مساحة القرص والذاكرة",
               sub: "فحص حالة السيرفر عبر df -h",
               prompt: "اعرض مساحة القرص المتبقية وحالة الذاكرة في السيرفر",
-              mode: "chat"
-            },
-            {
-              title: "العمليات والبيئة",
-              sub: "فحص العمليات الجارية عبر ps aux",
-              prompt: "اعرض العمليات الجارية حالياً ونسخة Node",
               mode: "chat"
             },
             {
@@ -864,7 +885,7 @@
           <p>${
             isCode
               ? "اطلب كتابة كود، شرح خوارزمية، أو إصلاح خطأ برمجي في أي لغة، وستصلك الإجابة مع بطاقات كود سهلة النسخ."
-              : "اسألني ما تشاء بأسلوب محادثة طبيعية مثل ChatGPT، أو اطلب فحص السيرفر وتنفيذ الأوامر الآمنة بضغطة زر."
+              : "اسألني ما تشاء، ابحث عن أي شيء ليصلك مع صورة توضيحية، أو اطلب فحص السيرفر وتنفيذ الأوامر الآمنة بضغطة زر."
           }</p>
           <div class="suggestions">
             ${cards
@@ -962,6 +983,30 @@
 
         const content = document.createElement("div");
         content.className = "ai-content";
+
+        if (msg.image && msg.image.url) {
+          const imgCard = document.createElement("div");
+          imgCard.className = "img-card";
+
+          const img = document.createElement("img");
+          img.src = msg.image.url;
+          img.alt = msg.image.title || "صورة";
+          img.loading = "lazy";
+          img.onerror = () => {
+            imgCard.style.display = "none";
+          };
+
+          imgCard.appendChild(img);
+
+          if (msg.image.title) {
+            const cap = document.createElement("div");
+            cap.className = "img-caption";
+            cap.textContent = msg.image.title;
+            imgCard.appendChild(cap);
+          }
+
+          content.appendChild(imgCard);
+        }
 
         const segments = splitReplySegments(msg.text);
         segments.forEach((seg) => {
@@ -1085,7 +1130,8 @@
           chat.messages[aiIndex] = {
             role: "ai",
             mode: modeToSend,
-            text: replyText
+            text: replyText,
+            image: data.image || null
           };
         }
       } catch (err) {
