@@ -71,6 +71,108 @@ function buildSystemInstruction(mode) {
   );
 }
 
+function extractImageSubject(prompt) {
+  const cleaned = (prompt || "")
+    .replace(/^(ابحث\s+عن|أبحث\s+عن|اعرض\s+صورة\s+(ل|عن)?|صورة\s+(ل|عن)?|هات\s+صورة\s+(ل|عن)?|أعطني\s+صورة\s+(ل|عن)?|ما\s+هو|ما\s+هي|وش\s+هو|شنوة\s+هو|show\s+image\s+of|image\s+of|search\s+for)\s*/i, "")
+    .replace(/[؟?!.،]+$/g, "")
+    .trim();
+
+  if (!cleaned || cleaned.length > 90) return "";
+  if (/^(مساحة القرص|الذاكرة|رام|العمليات|الملفات|df -h|free -m|ls|ps aux)/i.test(cleaned)) {
+    return "";
+  }
+  return cleaned;
+}
+
+async function searchWikimediaImage(query) {
+  if (!query) return null;
+
+  const searchUrl =
+    "https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*" +
+    "&generator=search&gsrnamespace=6&gsrlimit=5" +
+    "&prop=imageinfo&iiprop=url|mime&iiurlwidth=900" +
+    "&gsrsearch=" +
+    encodeURIComponent(query);
+
+  try {
+    const res = await fetch(searchUrl, {
+      headers: { "User-Agent": "ServPilotAI/2.4 (Render Web Service)" }
+    });
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const pages = Object.values(data?.query?.pages || {});
+
+    for (const page of pages) {
+      const info = page?.imageinfo?.[0];
+      const mime = (info?.mime || "").toLowerCase();
+      const url = info?.thumburl || info?.url || "";
+      if (
+        url &&
+        !mime.includes("svg") &&
+        /\.(jpe?g|png|webp)(\?|$)/i.test(url)
+      ) {
+        return {
+          url,
+          title: (page?.title || query).replace(/^File:/i, "").replace(/\.[^.]+$/, "")
+        };
+      }
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function findImageForQuery(prompt, mode) {
+  if (mode === "code") return null;
+  const subject = extractImageSubject(prompt);
+  if (!subject) return null;
+
+  const direct = await searchWikimediaImage(subject);
+  if (direct) return direct;
+
+  if (!GEMINI_API_KEY) return null;
+
+  try {
+    const endpoint =
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent("gemini-3.5-flash-lite") +
+      ":generateContent?key=" +
+      encodeURIComponent(GEMINI_API_KEY);
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: `Convert this search topic into 1 to 3 concise English image search keywords only, no punctuation: ${subject}`
+              }
+            ]
+          }
+        ]
+      })
+    });
+
+    const data = await response.json().catch(() => ({}));
+    const englishQuery =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p) => p?.text)
+        .filter(Boolean)
+        .join(" ")
+        .trim() || "";
+
+    if (!englishQuery) return null;
+    return await searchWikimediaImage(englishQuery);
+  } catch (_) {
+    return null;
+  }
+}
+
 async function askGemini(prompt, mode = "chat") {
   if (!GEMINI_API_KEY) {
     throw new Error("مفتاح GEMINI_API_KEY غير مضبوط على السيرفر.");
@@ -142,8 +244,15 @@ async function handleAsk(req, res) {
       return res.status(400).json({ error: "يرجى كتابة طلب واضح." });
     }
 
-    const result = await askGemini(prompt, mode);
-    return res.status(200).json(result);
+    const [result, image] = await Promise.all([
+      askGemini(prompt, mode),
+      findImageForQuery(prompt, mode)
+    ]);
+
+    return res.status(200).json({
+      ...result,
+      image
+    });
   } catch (err) {
     return res
       .status(500)
