@@ -119,7 +119,6 @@
       border-radius: 10px;
       transition: background 0.16s ease;
     }
-
     .history-item-wrap:hover,
     .history-item-wrap.active {
       background: var(--surface-hover);
@@ -495,4 +494,498 @@
       border: none;
       outline: none;
       color: var(--text);
-      
+      font-family: inherit;
+      font-size: 0.94rem;
+      line-height: 1.55;
+      resize: none;
+      max-height: 160px;
+      padding: 2px 0;
+    }
+
+    textarea#promptInput::placeholder {
+      color: var(--muted);
+    }
+
+    .send-btn {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border: none;
+      border-radius: 13px;
+      padding: 9px 15px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.16s ease, opacity 0.16s ease;
+    }
+
+    .send-btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .send-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 35;
+    }
+
+    .backdrop.show {
+      display: block;
+    }
+
+    @media (max-width: 768px) {
+      .sidebar {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        transform: translateX(100%);
+      }
+
+      .sidebar.open {
+        transform: translateX(0);
+      }
+
+      .suggestions {
+        grid-template-columns: 1fr;
+      }
+
+      .user-bubble {
+        max-width: 90%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="backdrop" id="backdrop"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>ServPilot</span>
+      </div>
+      <button class="icon-btn" id="closeSidebar" title="إغلاق">✕</button>
+    </div>
+
+    <button class="new-chat-btn" id="newChatBtn">
+      <span>محادثة جديدة</span>
+      <span>＋</span>
+    </button>
+
+    <div class="section-label">السجل</div>
+    <div class="history-list" id="historyList"></div>
+
+    <div class="sidebar-footer">
+      <span class="live-badge"><span class="live-dot"></span>متاح للعموم</span>
+      <span>v2.1</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="menuBtn" title="القائمة">☰</button>
+        <div class="topbar-title" id="topbarTitle">ServPilot AI</div>
+      </div>
+      <button class="icon-btn" id="topNewChat">+ جديد</button>
+    </header>
+
+    <section class="chat-area" id="chatArea">
+      <div class="chat-container" id="chatContainer"></div>
+    </section>
+
+    <div class="composer-outer">
+      <form class="composer-box" id="composerForm">
+        <textarea
+          id="promptInput"
+          rows="1"
+          placeholder="اكتب ما تريد فحصه أو تنفيذه على السيرفر..."
+        ></textarea>
+        <button type="submit" class="send-btn" id="sendBtn">إرسال</button>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    const DEFAULT_TOKEN = "servpilot2026";
+    const STORAGE_KEY = "servpilot_chats_claude_v2";
+
+    function loadChatsSafely() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (_) {}
+        return [];
+      }
+    }
+
+    let chats = loadChatsSafely();
+    let activeChatId = chats[0]?.id || null;
+
+    const sidebar = document.getElementById("sidebar");
+    const backdrop = document.getElementById("backdrop");
+    const menuBtn = document.getElementById("menuBtn");
+    const closeSidebar = document.getElementById("closeSidebar");
+    const newChatBtn = document.getElementById("newChatBtn");
+    const topNewChat = document.getElementById("topNewChat");
+    const topbarTitle = document.getElementById("topbarTitle");
+    const historyList = document.getElementById("historyList");
+    const chatContainer = document.getElementById("chatContainer");
+    const chatArea = document.getElementById("chatArea");
+    const composerForm = document.getElementById("composerForm");
+    const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+
+    function openDrawer() {
+      sidebar.classList.add("open");
+      backdrop.classList.add("show");
+    }
+
+    function closeDrawer() {
+      sidebar.classList.remove("open");
+      backdrop.classList.remove("show");
+    }
+
+    function saveChats() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(chats.slice(0, 30)));
+      } catch (_) {}
+    }
+
+    function getActiveChat() {
+      return chats.find((c) => c.id === activeChatId) || null;
+    }
+
+    function createNewChat() {
+      const id = String(Date.now());
+      chats.unshift({ id, title: "محادثة جديدة", messages: [] });
+      activeChatId = id;
+      saveChats();
+      renderHistory();
+      renderChat();
+    }
+
+    function deleteChat(id, ev) {
+      ev.stopPropagation();
+      chats = chats.filter((c) => c.id !== id);
+      if (activeChatId === id) {
+        activeChatId = chats[0]?.id || null;
+      }
+      if (!activeChatId) {
+        createNewChat();
+        return;
+      }
+      saveChats();
+      renderHistory();
+      renderChat();
+    }
+
+    function renderHistory() {
+      historyList.innerHTML = "";
+      chats.forEach((chat) => {
+        const wrap = document.createElement("div");
+        wrap.className = "history-item-wrap" + (chat.id === activeChatId ? " active" : "");
+
+        const btn = document.createElement("button");
+        btn.className = "history-item";
+        btn.textContent = chat.title;
+        btn.onclick = () => {
+          activeChatId = chat.id;
+          renderHistory();
+          renderChat();
+          closeDrawer();
+        };
+
+        const del = document.createElement("button");
+        del.className = "del-chat-btn";
+        del.title = "حذف";
+        del.textContent = "✕";
+        del.onclick = (e) => deleteChat(chat.id, e);
+
+        wrap.appendChild(btn);
+        wrap.appendChild(del);
+        historyList.appendChild(wrap);
+      });
+    }
+
+    function renderWelcome() {
+      topbarTitle.textContent = "ServPilot AI";
+      chatContainer.innerHTML = `
+        <div class="welcome">
+          <div class="welcome-mark">✦</div>
+          <h1>كيف يمكنني مساعدتك اليوم؟</h1>
+          <p>اطلب فحص حالة السيرفر أو الملفات أو العمليات بلغة طبيعية، وسأقترح لك أمراً آمناً يمكنك تنفيذه مباشرة.</p>
+          <div class="suggestions">
+            <button class="suggestion-card" data-prompt="اعرض مساحة القرص المتبقية في السيرفر">
+              <strong>مساحة القرص</strong>
+              <span>فحص التخزين عبر df -h</span>
+            </button>
+            <button class="suggestion-card" data-prompt="اعرض حالة الذاكرة العشوائية RAM">
+              <strong>حالة الذاكرة</strong>
+              <span>مراقبة الذاكرة عبر free -m</span>
+            </button>
+            <button class="suggestion-card" data-prompt="اعرض قائمة الملفات في المجلد الحالي">
+              <strong>ملفات المجلد</strong>
+              <span>استعراض المحتوى عبر ls -la</span>
+            </button>
+            <button class="suggestion-card" data-prompt="اعرض العمليات الجارية حالياً ونسخة Node">
+              <strong>العمليات والبيئة</strong>
+              <span>فحص العمليات عبر ps aux</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.querySelectorAll(".suggestion-card").forEach((card) => {
+        card.onclick = () => sendPrompt(card.dataset.prompt || "");
+      });
+    }
+
+    function renderChat() {
+      const chat = getActiveChat();
+      chatContainer.innerHTML = "";
+
+      if (!chat || chat.messages.length === 0) {
+        renderWelcome();
+        return;
+      }
+
+      topbarTitle.textContent = chat.title;
+
+      chat.messages.forEach((msg, idx) => {
+        if (msg.role === "user") {
+          const row = document.createElement("div");
+          row.className = "turn-user";
+
+          const bubble = document.createElement("div");
+          bubble.className = "user-bubble";
+          bubble.textContent = msg.text;
+
+          row.appendChild(bubble);
+          chatContainer.appendChild(row);
+          return;
+        }
+
+        const row = document.createElement("div");
+        row.className = "turn-ai";
+
+        const badge = document.createElement("div");
+        badge.className = "ai-badge";
+        badge.textContent = "✦";
+
+        const content = document.createElement("div");
+        content.className = "ai-content";
+
+        const textEl = document.createElement("div");
+        textEl.className = "ai-text";
+        textEl.textContent = msg.text;
+        content.appendChild(textEl);
+
+        if (msg.command) {
+          const card = document.createElement("div");
+          card.className = "cmd-card";
+
+          const bar = document.createElement("div");
+          bar.className = "cmd-toolbar";
+
+          const label = document.createElement("span");
+          label.className = "cmd-label";
+          label.textContent = "bash";
+
+          const btns = document.createElement("div");
+          btns.className = "cmd-btns";
+
+          const copyBtn = document.createElement("button");
+          copyBtn.className = "btn-ghost";
+          copyBtn.textContent = "نسخ";
+          copyBtn.onclick = () => {
+            navigator.clipboard?.writeText(msg.command);
+            copyBtn.textContent = "تم النسخ";
+            setTimeout(() => { copyBtn.textContent = "نسخ"; }, 1300);
+          };
+
+          const runBtn = document.createElement("button");
+          runBtn.className = "btn-run";
+          runBtn.textContent = "▶ تنفيذ";
+          runBtn.onclick = () => runCommand(msg.command, idx);
+
+          btns.appendChild(copyBtn);
+          btns.appendChild(runBtn);
+          bar.appendChild(label);
+          bar.appendChild(btns);
+
+          const pre = document.createElement("pre");
+          pre.className = "cmd-code";
+          pre.textContent = msg.command;
+
+          card.appendChild(bar);
+          card.appendChild(pre);
+          content.appendChild(card);
+        }
+
+        if (msg.output) {
+          const out = document.createElement("div");
+          out.className = "output-box" + (msg.isError ? " err" : "");
+          out.textContent = msg.output;
+          content.appendChild(out);
+        }
+
+        row.appendChild(badge);
+        row.appendChild(content);
+        chatContainer.appendChild(row);
+      });
+
+      chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function extractCommand(text) {
+      const codeMatch = text.match(/```(?:bash|sh|shell|zsh)?\s*([\s\S]*?)```/i);
+      if (codeMatch && codeMatch[1].trim()) return codeMatch[1].trim();
+      const inlineMatch = text.match(/`([^`\n]+)`/);
+      if (inlineMatch && inlineMatch[1].trim()) return inlineMatch[1].trim();
+      return null;
+    }
+
+    async function sendPrompt(promptText) {
+      const trimmed = promptText.trim();
+      if (!trimmed) return;
+
+      if (!getActiveChat()) createNewChat();
+      const chat = getActiveChat();
+
+      if (chat.messages.length === 0) {
+        chat.title = trimmed.slice(0, 34);
+      }
+
+      chat.messages.push({ role: "user", text: trimmed });
+      chat.messages.push({ role: "ai", text: "جارٍ التفكير..." });
+      saveChats();
+      renderHistory();
+      renderChat();
+
+      sendBtn.disabled = true;
+      promptInput.value = "";
+      promptInput.style.height = "auto";
+
+      const aiIndex = chat.messages.length - 1;
+
+      try {
+        const res = await fetch("/api/ask", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-auth-token": DEFAULT_TOKEN
+          },
+          body: JSON.stringify({ prompt: trimmed })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          chat.messages[aiIndex] = {
+            role: "ai",
+            text: data.error || "تعذر الحصول على رد من الخادم.",
+            output: data.error || "Request failed",
+            isError: true
+          };
+        } else {
+          const replyText = data.reply || data.message || data.text || JSON.stringify(data, null, 2);
+          chat.messages[aiIndex] = {
+            role: "ai",
+            text: replyText,
+            command: data.command || extractCommand(replyText)
+          };
+        }
+      } catch (err) {
+        chat.messages[aiIndex] = {
+          role: "ai",
+          text: "حدث خطأ في الاتصال بالخادم.",
+          output: String(err.message || err),
+          isError: true
+        };
+      } finally {
+        sendBtn.disabled = false;
+        saveChats();
+        renderChat();
+      }
+    }
+
+    async function runCommand(command, msgIndex) {
+      const chat = getActiveChat();
+      if (!chat || !chat.messages[msgIndex]) return;
+
+      chat.messages[msgIndex].output = "جارٍ التنفيذ...";
+      chat.messages[msgIndex].isError = false;
+      saveChats();
+      renderChat();
+
+      try {
+        const res = await fetch("/api/run", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-auth-token": DEFAULT_TOKEN
+          },
+          body: JSON.stringify({ command })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          chat.messages[msgIndex].output = data.error || "فشل تنفيذ الأمر";
+          chat.messages[msgIndex].isError = true;
+        } else {
+          chat.messages[msgIndex].output = data.output ?? data.stdout ?? JSON.stringify(data, null, 2);
+          chat.messages[msgIndex].isError = false;
+        }
+      } catch (err) {
+        chat.messages[msgIndex].output = String(err.message || err);
+        chat.messages[msgIndex].isError = true;
+      }
+
+      saveChats();
+      renderChat();
+    }
+
+    composerForm.onsubmit = (e) => {
+      e.preventDefault();
+      sendPrompt(promptInput.value);
+    };
+
+    promptInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendPrompt(promptInput.value);
+      }
+    });
+
+    promptInput.addEventListener("input", () => {
+      promptInput.style.height = "auto";
+      promptInput.style.height = promptInput.scrollHeight + "px";
+    });
+
+    menuBtn.onclick = openDrawer;
+    closeSidebar.onclick = closeDrawer;
+    backdrop.onclick = closeDrawer;
+    newChatBtn.onclick = () => {
+      createNewChat();
+      closeDrawer();
+    };
+    topNewChat.onclick = createNewChat;
+
+    if (!activeChatId) createNewChat();
+    renderHistory();
+    renderChat();
+  </script>
+</body>
+</html>
