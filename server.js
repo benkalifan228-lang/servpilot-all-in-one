@@ -38,7 +38,8 @@ async function askGemini(prompt) {
     throw new Error("مفتاح GEMINI_API_KEY غير مضبوط على السيرفر.");
   }
 
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  const models = ["gemini-3.8-flash", "gemini-2.5-flash"];
+  
   let lastError = "تعذر الاتصال بنموذج Gemini.";
 
   const systemInstruction =
