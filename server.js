@@ -26,12 +26,10 @@ function isSafeCommand(command) {
   const cmd = (command || "").trim();
   if (!cmd) return false;
 
-  // منع السلاسل الخطيرة، التعديل، الحذف، أو الشبكات الخارجية
   const forbidden =
     /[;&|`$><]|\b(rm|mv|cp|dd|mkfs|shutdown|reboot|kill|pkill|chmod|chown|su|sudo|apt|yum|apk|pip|npm|curl|wget|nc|ssh|scp|git\s+push|git\s+reset)\b/i;
   if (forbidden.test(cmd)) return false;
 
-  // السماح بأوامر المراقبة والقراءة الآمنة فقط
   const allowedPrefix =
     /^(df\s+-h|free\s+-m|free\s+-h|ls(\s+-la|\s+-lh|\s+-a|\s+-l)?|pwd|uname(\s+-a)?|uptime|ps(\s+aux|\s+-ef)?|node\s+-v|whoami|date)\b/i;
   return allowedPrefix.test(cmd);
@@ -75,9 +73,7 @@ async function askGemini(prompt) {
     "أنت مساعد ذكي لمراقبة سيرفر Linux اسمك ServPilot AI. أجب بالعربية بوضوح واختصار، واقترح أمراً واحداً فقط من أوامر القراءة البسيطة (مثل df -h أو free -m أو ls -la أو ps aux أو node -v) بدون دمج عدة أوامر بـ && أو ; أو |، وضعه داخل كتلة كود ```bash ... ```.";
 
   for (const model of models) {
-    const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(GEMINI_API_KEY);
 
     try {
       const response = await fetch(url, {
