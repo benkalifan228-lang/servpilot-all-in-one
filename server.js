@@ -123,18 +123,18 @@ async function askGemini(prompt) {
 }
 
 async function handleAsk(req, res) {
-  if (!isAuthorized(req)) {
-    return res.status(401).json({ error: "توكن الدخول غير صحيح." });
-  }
-
-  const prompt = (req.body?.prompt || req.body?.message || "").toString().trim();
-  if (!prompt) {
-    return res.status(400).json({ error: "يرجى كتابة طلب واضح." });
-  }
-
   try {
+    if (!isAuthorized(req)) {
+      return res.status(401).json({ error: "توكن الدخول غير صحيح." });
+    }
+
+    const prompt = (req.body?.prompt || req.body?.message || "").toString().trim();
+    if (!prompt) {
+      return res.status(400).json({ error: "يرجى كتابة طلب واضح." });
+    }
+
     const result = await askGemini(prompt);
-    return res.json(result);
+    return res.status(200).json(result);
   } catch (err) {
     return res
       .status(500)
@@ -143,33 +143,39 @@ async function handleAsk(req, res) {
 }
 
 function handleRun(req, res) {
-  if (!isAuthorized(req)) {
-    return res.status(401).json({ error: "توكن الدخول غير صحيح." });
-  }
+  try {
+    if (!isAuthorized(req)) {
+      return res.status(401).json({ error: "توكن الدخول غير صحيح." });
+    }
 
-  const command = (req.body?.command || "").toString().trim();
-  if (!isSafeCommand(command)) {
-    return res.status(403).json({
-      error:
-        "هذا الأمر غير مسموح لأسباب الأمان. يُسمح فقط بأوامر المراقبة الآمنة مثل df -h و free -m و ls و ps aux و node -v."
-    });
-  }
-
-  exec(
-    command,
-    { timeout: 8000, maxBuffer: 1024 * 512 },
-    (err, stdout, stderr) => {
-      const combined = [stdout, stderr].filter(Boolean).join("\n").trim();
-      if (err && !combined) {
-        return res
-          .status(500)
-          .json({ error: err?.message || "فشل تنفيذ الأمر." });
-      }
-      return res.json({
-        output: combined || "تم التنفيذ بنجاح بدون مخرجات."
+    const command = (req.body?.command || "").toString().trim();
+    if (!isSafeCommand(command)) {
+      return res.status(403).json({
+        error:
+          "هذا الأمر غير مسموح لأسباب الأمان. يُسمح فقط بأوامر المراقبة الآمنة مثل df -h و free -m و ls و ps aux و node -v."
       });
     }
-  );
+
+    exec(
+      command,
+      { timeout: 8000, maxBuffer: 1024 * 512 },
+      (err, stdout, stderr) => {
+        const combined = [stdout, stderr].filter(Boolean).join("\n").trim();
+        if (err && !combined) {
+          return res
+            .status(500)
+            .json({ error: err?.message || "فشل تنفيذ الأمر." });
+        }
+        return res.status(200).json({
+          output: combined || "تم التنفيذ بنجاح بدون مخرجات."
+        });
+      }
+    );
+  } catch (err) {
+    return res
+      .status(500)
+      .json({ error: err?.message || "حدث خطأ أثناء تنفيذ الأمر." });
+  }
 }
 
 app.post("/api/ask", handleAsk);
@@ -178,8 +184,11 @@ app.post("/ask", handleAsk);
 app.post("/api/run", handleRun);
 app.post("/run", handleRun);
 
-app.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+app.use((req, res) => {
+  if (req.method === "GET") {
+    return res.sendFile(path.join(__dirname, "public", "index.html"));
+  }
+  return res.status(404).json({ error: "المسار غير موجود." });
 });
 
 app.listen(PORT, () => {
