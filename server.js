@@ -41,36 +41,44 @@ function parseGeminiResponse(rawText) {
     return { reply: "لم يرد النموذج بنص.", command: null };
   }
 
-  const cmdMatch = text.match(/```(?:bash|sh|shell|zsh)?\s*([\s\S]*?)```/i);
-  const command = cmdMatch
-    ? cmdMatch[1]
+  const bashMatch = text.match(/```(?:bash|sh|shell|zsh)\s*([\s\S]*?)```/i);
+  const command = bashMatch
+    ? bashMatch[1]
         .trim()
         .split("\n")
         .map((line) => line.trim())
         .find(Boolean) || null
     : null;
 
-  const cleanReply = text
-    .replace(/```(?:bash|sh|shell|zsh)?\s*([\s\S]*?)```/gi, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-
   return {
-    reply: cleanReply || (command ? `الأمر المقترح: ${command}` : text),
+    reply: text,
     command
   };
 }
 
-async function askGemini(prompt) {
+function buildSystemInstruction(mode) {
+  if (mode === "code") {
+    return (
+      "أنت مساعد برمجة وهندسة أكواد خبير اسمك ServPilot AI، تعمل بأسلوب ChatGPT الواضح والمنظم. " +
+      "أجب بالعربية بوضوح ودقة، واكتب الأكواد داخل كتل كود محددة اللغة (مثل ```javascript أو ```python أو ```html أو ```css أو ```bash)، واشرح الفكرة والخطوات باختصار عملي. " +
+      "لا تقترح أمر Linux إلا إذا طلب المستخدم فحصاً أو تنفيذاً على السيرفر."
+    );
+  }
+
+  return (
+    "أنت مساعد ذكي شامل اسمك ServPilot AI، تجيب بأسلوب ChatGPT الواضح والودود على الأسئلة العامة وتساعد في مراقبة سيرفر Linux. " +
+    "أجب بالعربية بوضوح واختصار. إذا طلب المستخدم فحصاً أو معلومة من السيرفر، اقترح أمراً واحداً فقط من أوامر القراءة البسيطة الآمنة (مثل df -h أو free -m أو ls -la أو ps aux أو node -v) داخل كتلة ```bash."
+  );
+}
+
+async function askGemini(prompt, mode = "chat") {
   if (!GEMINI_API_KEY) {
     throw new Error("مفتاح GEMINI_API_KEY غير مضبوط على السيرفر.");
   }
 
   const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
   let lastError = "تعذر الاتصال بنموذج Gemini.";
-
-  const systemInstruction =
-    "أنت مساعد ذكي لمراقبة سيرفر Linux اسمك ServPilot AI. أجب بالعربية بوضوح واختصار، واقترح أمراً واحداً فقط من أوامر القراءة البسيطة مثل df -h أو free -m أو ls -la أو ps aux أو node -v بدون دمج عدة أوامر، وضعه داخل كتلة كود bash.";
+  const systemInstruction = buildSystemInstruction(mode);
 
   for (const model of models) {
     const endpoint =
@@ -129,11 +137,12 @@ async function handleAsk(req, res) {
     }
 
     const prompt = (req.body?.prompt || req.body?.message || "").toString().trim();
+    const mode = req.body?.mode === "code" ? "code" : "chat";
     if (!prompt) {
       return res.status(400).json({ error: "يرجى كتابة طلب واضح." });
     }
 
-    const result = await askGemini(prompt);
+    const result = await askGemini(prompt, mode);
     return res.status(200).json(result);
   } catch (err) {
     return res
