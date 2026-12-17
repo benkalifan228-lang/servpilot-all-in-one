@@ -1,107 +1,136 @@
-require('dotenv').config();
-const express = require('express');
-const { exec } = require('child_process');
-const path = require('path');
+const express = require("express");
+const path = require("path");
+const { exec } = require("child_process");
 
 const app = express();
-app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
-
 const PORT = process.env.PORT || 3000;
-const AUTH_TOKEN = process.env.AUTH_TOKEN;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const AUTH_TOKEN = (process.env.AUTH_TOKEN || "servpilot2026").trim();
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
 
-function checkAuth(req, res, next) {
-  const token = req.headers['x-auth-token'];
-  if (!AUTH_TOKEN || token !== AUTH_TOKEN) {
-    return res.status(401).json({ error: 'توكن الدخول غير صحيح' });
+app.use(express.json({ limit: "1mb" }));
+app.use(express.static(path.join(__dirname, "public")));
+
+function isAuthorized(req) {
+  const token = (
+    req.headers["x-auth-token"] ||
+    req.body?.token ||
+    req.query?.token ||
+    ""
+  ).toString().trim();
+  return !AUTH_TOKEN || token === AUTH_TOKEN;
+}
+
+function isSafeCommand(command) {
+  const cmd = (command || "").trim();
+  if (!cmd) return false;
+
+  // منع السلاسل الخطيرة أو التعديل والحذف أو الشبكات الخارجية
+  const forbidden = /[;&|`$><]|\b(rm|mv|cp|dd|mkfs|shutdown|reboot|kill|pkill|chmod|chown|su|sudo|apt|yum|apk|pip|npm|curl|wget|nc|ssh|scp|git\s+push|git\s+reset)\b/i;
+  if (forbidden.test(cmd)) return false;
+
+  // السماح بأوامر المراقبة والقراءة الآمنة فقط
+  const allowedPrefix = /^(df\s+-h|free\s+-m|free\s+-h|ls(\s+-la|\s+-lh|\s+-a|\s+-l)?|pwd|uname(\s+-a)?|uptime|ps(\s+aux|\s+-ef)?|node\s+-v|whoami|date)\b/i;
+  return allowedPrefix.test(cmd);
+}
+
+async function askGemini(prompt) {
+  if (!GEMINI_API_KEY) {
+    throw new Error("مفتاح GEMINI_API_KEY غير مضبوط على السيرفر.");
   }
-  next();
-}
 
-app.post('/api/propose', checkAuth, async (req, res) => {
-  const { prompt } = req.body;
-  if (!prompt) return res.status(400).json({ error: 'الطلب فارغ' });
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  let lastError = "تعذر الاتصال بنموذج Gemini.";
 
-  const instruction = `
-أنت مساعد إدارة سيرفرات Linux و HTTPS داخل مشروع ServPilot.
-حوّل طلب المستخدم إلى أمر Shell واحد دقيق.
-أرجع JSON فقط بهذا الشكل:
-{
-  "command": "الأمر هنا",
-  "explanation": "شرح قصير شنوة باش يعمل الأمر",
-  "isDangerous": false
-}
-اجعل isDangerous = true إذا كان الأمر يحذف ملفات، يوقف خدمة حساسة، أو يغيّر Firewall/SSH.
-الطلب: ${prompt}
-`;
+  const systemInstruction =
+    "أنت مساعد ذكي لمراقبة سيرفر Linux اسمك ServPilot AI. أجب بالعربية بوضوح واختصار، واقترح أمر Linux واحداً آمناً ومباشراً داخل كتلة كود ```bash ... ``` يناسب طلب المستخدم.";
 
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: instruction }] }],
-          generationConfig: { responseMimeType: 'application/json' }
-        })
-      }
-    );
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
 
-    const data = await response.json();
-    if (!response.ok) {
-      return res.status(500).json({ error: data.error?.message || 'خطأ في Gemini API' });
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: `${systemInstruction}\n\nطلب المستخدم: ${prompt}` }]
+          }
+        ]
+      })
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (response.ok) {
+      const text =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text)
+          .filter(Boolean)
+          .join("\n")
+          .trim() || "لم يرد النموذج بنص.";
+
+      const cmdMatch = text.match(/```(?:bash|sh|shell)?\s*([\s\S]*?)```/i);
+      const command = cmdMatch ? cmdMatch[1].trim().split("\n")[0].trim() : null;
+
+      return { reply: text, command };
     }
 
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    res.json(JSON.parse(rawText));
+    lastError = data?.error?.message || `HTTP ${response.status}`;
+  }
+
+  throw new Error(lastError);
+}
+
+async function handleAsk(req, res) {
+  if (!isAuthorized(req)) {
+    return res.status(401).json({ error: "توكن الدخول غير صحيح." });
+  }
+
+  const prompt = (req.body?.prompt || req.body?.message || "").toString().trim();
+  if (!prompt) {
+    return res.status(400).json({ error: "يرجى كتابة طلب واضح." });
+  }
+
+  try {
+    const result = await askGemini(prompt);
+    return res.json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message || "حدث خطأ أثناء استدعاء Gemini." });
   }
-});
+}
 
-app.post('/api/execute', checkAuth, (req, res) => {
-  const { command } = req.body;
-  if (!command || typeof command !== 'string') {
-    return res.status(400).json({ error: 'أمر غير صالح' });
+function handleRun(req, res) {
+  if (!isAuthorized(req)) {
+    return res.status(401).json({ error: "توكن الدخول غير صحيح." });
   }
 
-  exec(command, { timeout: 45000, maxBuffer: 1024 * 1024 * 5 }, (error, stdout, stderr) => {
-    res.json({
-      output: `${stdout || ''}${stderr || ''}`.trim() || (error ? error.message : 'تم التنفيذ بنجاح'),
-      exitCode: error ? error.code || 1 : 0
+  const command = (req.body?.command || "").toString().trim();
+  if (!isSafeCommand(command)) {
+    return res.status(403).json({
+      error: "هذا الأمر غير مسموح لأسباب الأمان. يُسمح فقط بأوامر المراقبة الآمنة مثل df -h و free -m و ls و ps aux و node -v."
     });
-  });
-});
-
-app.post('/api/https-setup', checkAuth, (req, res) => {
-  const { domain, targetPort } = req.body;
-  const cleanDomain = (domain || '').trim();
-  const port = Number(targetPort) || PORT;
-
-  if (!/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanDomain)) {
-    return res.status(400).json({ error: 'اكتب دومين صحيح مثل: app.example.com' });
   }
 
-  const shellCmd = `
-set -e
-if ! command -v caddy >/dev/null 2>&1; then
-  sudo apt-get update -y && sudo apt-get install -y caddy
-fi
-printf "%s {\n  reverse_proxy 127.0.0.1:%d\n}\n" "${cleanDomain}" "${port}" | sudo tee /etc/caddy/Caddyfile > /dev/null
-sudo systemctl reload caddy || sudo systemctl restart caddy
-echo "HTTPS جاهز على https://${cleanDomain}"
-`;
-
-  exec(shellCmd, { timeout: 90000, maxBuffer: 1024 * 1024 * 5 }, (error, stdout, stderr) => {
-    res.json({
-      output: `${stdout || ''}${stderr || ''}`.trim() || (error ? error.message : 'تم إعداد HTTPS'),
-      exitCode: error ? error.code || 1 : 0
-    });
+  exec(command, { timeout: 8000, maxBuffer: 1024 * 512 }, (err, stdout, stderr) => {
+    const combined = [stdout, stderr].filter(Boolean).join("\n").trim();
+    if (err && !combined) {
+      return res.status(500).json({ error: err.message || "فشل تنفيذ الأمر." });
+    }
+    return res.json({ output: combined || "تم التنفيذ بنجاح بدون مخرجات." });
   });
+}
+
+app.post("/api/ask", handleAsk);
+app.post("/ask", handleAsk);
+
+app.post("/api/run", handleRun);
+app.post("/run", handleRun);
+
+app.get("*", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
 app.listen(PORT, () => {
-  console.log(`ServPilot All-in-One running on port ${PORT}`);
+  console.log(`ServPilot AI running on port ${PORT}`);
 });
