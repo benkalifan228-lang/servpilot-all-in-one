@@ -70,13 +70,17 @@ async function askGemini(prompt) {
   let lastError = "تعذر الاتصال بنموذج Gemini.";
 
   const systemInstruction =
-    "أنت مساعد ذكي لمراقبة سيرفر Linux اسمك ServPilot AI. أجب بالعربية بوضوح واختصار، واقترح أمراً واحداً فقط من أوامر القراءة البسيطة (مثل df -h أو free -m أو ls -la أو ps aux أو node -v) بدون دمج عدة أوامر بـ && أو ; أو |، وضعه داخل كتلة كود ```bash ... ```.";
+    "أنت مساعد ذكي لمراقبة سيرفر Linux اسمك ServPilot AI. أجب بالعربية بوضوح واختصار، واقترح أمراً واحداً فقط من أوامر القراءة البسيطة مثل df -h أو free -m أو ls -la أو ps aux أو node -v بدون دمج عدة أوامر، وضعه داخل كتلة كود bash.";
 
   for (const model of models) {
-    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(GEMINI_API_KEY);
+    const endpoint =
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent(model) +
+      ":generateContent?key=" +
+      encodeURIComponent(GEMINI_API_KEY);
 
     try {
-      const response = await fetch(url, {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
