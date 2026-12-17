@@ -3,25 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ServPilot AI — مساعد السيرفر</title>
+  <title>ServPilot AI — محادثة وأكواد</title>
   <link rel="manifest" href="/manifest.json" />
   <style>
     :root {
-      --bg: #141413;
-      --sidebar: #1a1a18;
-      --surface: #1e1e1b;
-      --surface-hover: #272723;
-      --user-bubble: #252522;
-      --code-bg: #0f0f0e;
-      --code-head: #181816;
-      --border: rgba(255, 255, 255, 0.09);
-      --text: #ecebe6;
-      --muted: #9e9d96;
-      --accent: #d97757;
-      --accent-hover: #e28668;
+      --bg: #121211;
+      --sidebar: #181816;
+      --surface: #1f1f1c;
+      --surface-hover: #292925;
+      --user-bubble: #282723;
+      --code-bg: #0d0d0c;
+      --code-head: #171715;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f0efe9;
+      --muted: #a3a29a;
+      --accent: #e07a58;
+      --accent-hover: #eb8968;
+      --accent-soft: rgba(224, 122, 88, 0.14);
       --accent-ink: #ffffff;
-      --ok: #7cd49b;
-      --err: #f08a82;
+      --code-pill: #2b2420;
+      --ok: #79d69c;
+      --err: #f28b82;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
     }
 
     * {
@@ -32,7 +36,7 @@
 
     body {
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #191916 0%, var(--bg) 55%);
       color: var(--text);
       height: 100dvh;
       display: flex;
@@ -40,14 +44,14 @@
     }
 
     .sidebar {
-      width: 272px;
+      width: 278px;
       background: var(--sidebar);
       border-left: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      padding: 14px 12px;
+      padding: 15px 12px;
       gap: 12px;
-      transition: transform 0.24s ease;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
       z-index: 40;
       flex-shrink: 0;
     }
@@ -63,9 +67,9 @@
       display: flex;
       align-items: center;
       gap: 9px;
-      font-weight: 600;
-      font-size: 0.98rem;
-      letter-spacing: 0.2px;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: 0.15px;
     }
 
     .brand-dot {
@@ -73,7 +77,7 @@
       height: 10px;
       border-radius: 50%;
       background: var(--accent);
-      box-shadow: 0 0 12px rgba(217, 119, 87, 0.6);
+      box-shadow: 0 0 14px rgba(224, 122, 88, 0.75);
     }
 
     .new-chat-btn {
@@ -81,26 +85,56 @@
       background: var(--surface);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 13px;
       padding: 10px 14px;
       font-size: 0.88rem;
-      font-weight: 500;
+      font-weight: 600;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      transition: background 0.18s ease, border-color 0.18s ease;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
     }
 
     .new-chat-btn:hover {
       background: var(--surface-hover);
-      border-color: rgba(255, 255, 255, 0.16);
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .mode-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #10100e;
+      padding: 4px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 9px;
+      padding: 7px 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .mode-btn.active {
+      background: var(--surface-hover);
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
     }
 
     .section-label {
-      font-size: 0.75rem;
+      font-size: 0.74rem;
+      font-weight: 600;
       color: var(--muted);
-      padding: 4px 8px 0;
+      padding: 2px 8px 0;
     }
 
     .history-list {
@@ -109,16 +143,16 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
-      padding-right: 2px;
     }
 
     .history-item-wrap {
       display: flex;
       align-items: center;
       gap: 4px;
-      border-radius: 10px;
+      border-radius: 11px;
       transition: background 0.16s ease;
     }
+
     .history-item-wrap:hover,
     .history-item-wrap.active {
       background: var(--surface-hover);
@@ -131,16 +165,12 @@
       color: var(--text);
       text-align: right;
       padding: 8px 10px;
-      border-radius: 10px;
+      border-radius: 11px;
       font-size: 0.84rem;
       cursor: pointer;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-    }
-
-    .history-item-wrap:not(.active) .history-item {
-      color: #c8c7c0;
     }
 
     .del-chat-btn {
@@ -151,13 +181,12 @@
       padding: 6px 8px;
       border-radius: 8px;
       font-size: 0.78rem;
-      opacity: 0.7;
+      transition: background 0.15s ease, color 0.15s ease;
     }
 
     .del-chat-btn:hover {
       color: var(--err);
-      background: rgba(240, 138, 130, 0.1);
-      opacity: 1;
+      background: rgba(242, 139, 130, 0.12);
     }
 
     .sidebar-footer {
@@ -176,7 +205,7 @@
       align-items: center;
       gap: 6px;
       color: var(--ok);
-      font-weight: 500;
+      font-weight: 600;
     }
 
     .live-dot {
@@ -184,6 +213,7 @@
       height: 7px;
       border-radius: 50%;
       background: var(--ok);
+      box-shadow: 0 0 8px rgba(121, 214, 156, 0.6);
     }
 
     .main {
@@ -191,18 +221,18 @@
       display: flex;
       flex-direction: column;
       min-width: 0;
-      background: var(--bg);
     }
 
     .topbar {
-      height: 54px;
+      height: 58px;
       padding: 0 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
       border-bottom: 1px solid var(--border);
-      background: rgba(20, 20, 19, 0.85);
-      backdrop-filter: blur(8px);
+      background: rgba(18, 18, 17, 0.86);
+      backdrop-filter: blur(12px);
     }
 
     .topbar-left {
@@ -213,37 +243,55 @@
     }
 
     .topbar-title {
-      font-size: 0.9rem;
+      font-size: 0.92rem;
       font-weight: 600;
-      color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
+    .mode-pill {
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .mode-pill.code {
+      background: var(--code-pill);
+      border-color: rgba(224, 122, 88, 0.38);
+      color: #f6b8a2;
+    }
+
     .icon-btn {
-      background: transparent;
+      background: var(--surface);
       border: 1px solid var(--border);
       color: var(--text);
-      border-radius: 9px;
-      padding: 6px 10px;
+      border-radius: 10px;
+      padding: 6px 11px;
       cursor: pointer;
       font-size: 0.84rem;
-      transition: background 0.16s ease;
+      font-weight: 500;
+      transition: background 0.16s ease, border-color 0.16s ease;
     }
 
     .icon-btn:hover {
       background: var(--surface-hover);
+      border-color: var(--border-strong);
     }
 
     .chat-area {
       flex: 1;
       overflow-y: auto;
-      padding: 28px 18px 16px;
+      padding: 28px 18px 18px;
     }
 
     .chat-container {
-      max-width: 760px;
+      max-width: 780px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -251,51 +299,51 @@
     }
 
     .welcome {
-      padding: 46px 12px 24px;
+      padding: 36px 10px 20px;
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
 
     .welcome-mark {
-      width: 38px;
-      height: 38px;
-      border-radius: 12px;
-      background: rgba(217, 119, 87, 0.14);
-      border: 1px solid rgba(217, 119, 87, 0.35);
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(224, 122, 88, 0.36);
       color: var(--accent);
       display: grid;
       place-items: center;
-      font-size: 1.1rem;
+      font-size: 1.15rem;
       font-weight: 700;
     }
 
     .welcome h1 {
       font-size: 1.65rem;
-      font-weight: 600;
-      color: var(--text);
+      font-weight: 700;
       line-height: 1.35;
+      letter-spacing: -0.2px;
     }
 
     .welcome p {
       color: var(--muted);
-      font-size: 0.94rem;
-      line-height: 1.7;
-      max-width: 560px;
+      font-size: 0.95rem;
+      line-height: 1.72;
+      max-width: 600px;
     }
 
     .suggestions {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      gap: 11px;
       margin-top: 8px;
     }
 
     .suggestion-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px 14px;
+      border-radius: 16px;
+      padding: 13px 15px;
       text-align: right;
       color: var(--text);
       cursor: pointer;
@@ -303,16 +351,17 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
     }
 
     .suggestion-card:hover {
       background: var(--surface-hover);
-      border-color: rgba(255, 255, 255, 0.18);
+      border-color: var(--border-strong);
       transform: translateY(-1px);
     }
 
     .suggestion-card strong {
-      font-size: 0.86rem;
+      font-size: 0.88rem;
       font-weight: 600;
     }
 
@@ -328,14 +377,14 @@
 
     .user-bubble {
       background: var(--user-bubble);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 11px 16px;
+      border: 1px solid var(--border-strong);
+      padding: 12px 17px;
       border-radius: 18px;
       max-width: 82%;
       font-size: 0.94rem;
-      line-height: 1.65;
+      line-height: 1.68;
       white-space: pre-wrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
     }
 
     .turn-ai {
@@ -345,15 +394,15 @@
     }
 
     .ai-badge {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: rgba(217, 119, 87, 0.16);
-      border: 1px solid rgba(217, 119, 87, 0.4);
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(224, 122, 88, 0.4);
       color: var(--accent);
       display: grid;
       place-items: center;
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       font-weight: 700;
       flex-shrink: 0;
       margin-top: 2px;
@@ -368,36 +417,38 @@
     }
 
     .ai-text {
-      color: var(--text);
       font-size: 0.95rem;
-      line-height: 1.75;
+      line-height: 1.8;
       white-space: pre-wrap;
     }
 
-    .cmd-card {
+    .code-block {
       background: var(--code-bg);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 15px;
       overflow: hidden;
+      box-shadow: var(--shadow);
     }
 
-    .cmd-toolbar {
+    .code-toolbar {
       background: var(--code-head);
       border-bottom: 1px solid var(--border);
-      padding: 8px 12px;
+      padding: 8px 13px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
     }
 
-    .cmd-label {
+    .code-lang {
       font-size: 0.76rem;
+      font-weight: 600;
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-transform: lowercase;
     }
 
-    .cmd-btns {
+    .code-actions {
       display: flex;
       align-items: center;
       gap: 7px;
@@ -410,6 +461,7 @@
       border-radius: 8px;
       padding: 4px 10px;
       font-size: 0.76rem;
+      font-weight: 500;
       cursor: pointer;
       transition: background 0.15s ease;
     }
@@ -434,25 +486,25 @@
       background: var(--accent-hover);
     }
 
-    pre.cmd-code {
-      padding: 12px 14px;
+    pre.code-body {
+      padding: 13px 15px;
       overflow-x: auto;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.84rem;
-      line-height: 1.55;
-      color: #f3f2ed;
+      line-height: 1.6;
+      color: #f5f4ef;
       direction: ltr;
       text-align: left;
     }
 
     .output-box {
-      background: #0c0c0b;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 11px 14px;
+      background: #0b0b0a;
+      border: 1px solid var(--border-strong);
+      border-radius: 13px;
+      padding: 12px 15px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.81rem;
-      line-height: 1.55;
+      line-height: 1.58;
       white-space: pre-wrap;
       direction: ltr;
       text-align: left;
@@ -461,31 +513,33 @@
 
     .output-box.err {
       color: var(--err);
-      border-color: rgba(240, 138, 130, 0.28);
-      background: rgba(240, 138, 130, 0.05);
+      border-color: rgba(242, 139, 130, 0.32);
+      background: rgba(242, 139, 130, 0.06);
     }
 
     .composer-outer {
       padding: 10px 18px 18px;
-      background: linear-gradient(to top, var(--bg) 75%, transparent);
+      background: linear-gradient(to top, var(--bg) 78%, transparent);
     }
 
     .composer-box {
-      max-width: 760px;
+      max-width: 780px;
       margin: 0 auto;
       background: var(--surface);
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      border-radius: 20px;
-      padding: 10px 12px 10px 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 10px
+ 12px 10px 15px;
       display: flex;
       align-items: flex-end;
       gap: 10px;
-      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
-      transition: border-color 0.18s ease;
+      box-shadow: var(--shadow);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
     }
 
     .composer-box:focus-within {
-      border-color: rgba(217, 119, 87, 0.65);
+      border-color: rgba(224, 122, 88, 0.7);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.34), 0 0 0 3px rgba(224, 122, 88, 0.12);
     }
 
     textarea#promptInput {
@@ -496,7 +550,7 @@
       color: var(--text);
       font-family: inherit;
       font-size: 0.94rem;
-      line-height: 1.55;
+      line-height: 1.58;
       resize: none;
       max-height: 160px;
       padding: 2px 0;
@@ -510,17 +564,18 @@
       background: var(--accent);
       color: var(--accent-ink);
       border: none;
-      border-radius: 13px;
-      padding: 9px 15px;
+      border-radius: 14px;
+      padding: 9px 16px;
       font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
       flex-shrink: 0;
-      transition: background 0.16s ease, opacity 0.16s ease;
+      transition: background 0.16s ease, opacity 0.16s ease, transform 0.12s ease;
     }
 
     .send-btn:hover:not(:disabled) {
       background: var(--accent-hover);
+      transform: translateY(-1px);
     }
 
     .send-btn:disabled {
@@ -532,7 +587,8 @@
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.55);
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(2px);
       z-index: 35;
     }
 
@@ -580,12 +636,17 @@
       <span>＋</span>
     </button>
 
+    <div class="mode-switcher" role="tablist" aria-label="وضع المساعد">
+      <button class="mode-btn active" id="modeChatBtn" type="button">💬 محادثة</button>
+      <button class="mode-btn" id="modeCodeBtn" type="button">💻 أكواد</button>
+    </div>
+
     <div class="section-label">السجل</div>
     <div class="history-list" id="historyList"></div>
 
     <div class="sidebar-footer">
       <span class="live-badge"><span class="live-dot"></span>متاح للعموم</span>
-      <span>v2.1</span>
+      <span>v2.3</span>
     </div>
   </aside>
 
@@ -594,6 +655,7 @@
       <div class="topbar-left">
         <button class="icon-btn" id="menuBtn" title="القائمة">☰</button>
         <div class="topbar-title" id="topbarTitle">ServPilot AI</div>
+        <span class="mode-pill" id="modePill">وضع المحادثة</span>
       </div>
       <button class="icon-btn" id="topNewChat">+ جديد</button>
     </header>
@@ -607,7 +669,7 @@
         <textarea
           id="promptInput"
           rows="1"
-          placeholder="اكتب ما تريد فحصه أو تنفيذه على السيرفر..."
+          placeholder="اسأل أي سؤال أو اطلب كوداً برمجياً..."
         ></textarea>
         <button type="submit" class="send-btn" id="sendBtn">إرسال</button>
       </form>
@@ -616,7 +678,7 @@
 
   <script>
     const DEFAULT_TOKEN = "servpilot2026";
-    const STORAGE_KEY = "servpilot_chats_claude_v2";
+    const STORAGE_KEY = "servpilot_chats_v2_2";
 
     function loadChatsSafely() {
       try {
@@ -633,6 +695,7 @@
 
     let chats = loadChatsSafely();
     let activeChatId = chats[0]?.id || null;
+    let currentMode = "chat";
 
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("backdrop");
@@ -640,6 +703,9 @@
     const closeSidebar = document.getElementById("closeSidebar");
     const newChatBtn = document.getElementById("newChatBtn");
     const topNewChat = document.getElementById("topNewChat");
+    const modeChatBtn = document.getElementById("modeChatBtn");
+    const modeCodeBtn = document.getElementById("modeCodeBtn");
+    const modePill = document.getElementById("modePill");
     const topbarTitle = document.getElementById("topbarTitle");
     const historyList = document.getElementById("historyList");
     const chatContainer = document.getElementById("chatContainer");
@@ -647,6 +713,20 @@
     const composerForm = document.getElementById("composerForm");
     const promptInput = document.getElementById("promptInput");
     const sendBtn = document.getElementById("sendBtn");
+
+    function setMode(mode) {
+      currentMode = mode === "code" ? "code" : "chat";
+      const isCode = currentMode === "code";
+      modeChatBtn.classList.toggle("active", !isCode);
+      modeCodeBtn.classList.toggle("active", isCode);
+      modePill.classList.toggle("code", isCode);
+      modePill.textContent = isCode ? "قسم الأكواد والبرمجة" : "وضع المحادثة";
+      promptInput.placeholder = isCode
+        ? "اكتب سؤالك البرمجي أو الصق كوداً لشرحه وتصحيحه..."
+        : "اسأل أي سؤال أو اطلب فحصاً على السيرفر...";
+      const chat = getActiveChat();
+      if (!chat || chat.messages.length === 0) renderWelcome();
+    }
 
     function openDrawer() {
       sidebar.classList.add("open");
@@ -722,35 +802,130 @@
 
     function renderWelcome() {
       topbarTitle.textContent = "ServPilot AI";
+      const isCode = currentMode === "code";
+      const cards = isCode
+        ? [
+            {
+              title: "كتابة دالة أو سكربت",
+              sub: "اكتب دالة JavaScript أو Python لفرز المصفوفات",
+              prompt: "اكتب دالة JavaScript مرتبة ونظيفة لفرز مصفوفة وتصفية القيم المكررة مع شرح بسيط",
+              mode: "code"
+            },
+            {
+              title: "شرح وتصحيح كود",
+              sub: "افهم سبب خطأ برمجي واطلب حلاً جاهزاً",
+              prompt: "ما الفرق بين Promise و async/await في JavaScript مع مثال عملي قصير؟",
+              mode: "code"
+            },
+            {
+              title: "تصميم واجهة أو استعلام",
+              sub: "أكواد HTML/CSS أو SQL جاهزة للتطبيق",
+              prompt: "اكتب استعلام SQL واضح لجلب أعلى 5 عملاء حسب إجمالي الطلبات",
+              mode: "code"
+            },
+            {
+              title: "تحسين أداء الكود",
+              sub: "إعادة هيكلة كود وجعله أسهل قراءة",
+              prompt: "كيف أكتب كوداً نظيفاً وقابلاً للصيانة في Node.js؟ أعطني مثالاً مختصراً",
+              mode: "code"
+            }
+          ]
+        : [
+            {
+              title: "اسأل أي سؤال عام",
+              sub: "إجابات واضحة ومنظمة بأسلوب ChatGPT",
+              prompt: "اشرح لي الفرق بين الواجهة الأمامية والخلفية باختصار ووضوح",
+              mode: "chat"
+            },
+            {
+              title: "مساحة القرص والذاكرة",
+              sub: "فحص حالة السيرفر عبر df -h",
+              prompt: "اعرض مساحة القرص المتبقية وحالة الذاكرة في السيرفر",
+              mode: "chat"
+            },
+            {
+              title: "العمليات والبيئة",
+              sub: "فحص العمليات الجارية عبر ps aux",
+              prompt: "اعرض العمليات الجارية حالياً ونسخة Node",
+              mode: "chat"
+            },
+            {
+              title: "الانتقال لقسم الأكواد",
+              sub: "فتح أمثلة وقوالب برمجية جاهزة",
+              prompt: "اكتب لي مثالاً بسيطاً لإنشاء خادم Express يرد برسالة JSON",
+              mode: "code"
+            }
+          ];
+
       chatContainer.innerHTML = `
         <div class="welcome">
-          <div class="welcome-mark">✦</div>
-          <h1>كيف يمكنني مساعدتك اليوم؟</h1>
-          <p>اطلب فحص حالة السيرفر أو الملفات أو العمليات بلغة طبيعية، وسأقترح لك أمراً آمناً يمكنك تنفيذه مباشرة.</p>
+          <div class="welcome-mark">${isCode ? "</>" : "✦"}</div>
+          <h1>${isCode ? "قسم الأكواد والبرمجة" : "أهلاً بك في ServPilot AI"}</h1>
+          <p>${
+            isCode
+              ? "اطلب كتابة كود، شرح خوارزمية، أو إصلاح خطأ برمجي في أي لغة، وستصلك الإجابة مع بطاقات كود سهلة النسخ."
+              : "اسألني ما تشاء بأسلوب محادثة طبيعية مثل ChatGPT، أو اطلب فحص السيرفر وتنفيذ الأوامر الآمنة بضغطة زر."
+          }</p>
           <div class="suggestions">
-            <button class="suggestion-card" data-prompt="اعرض مساحة القرص المتبقية في السيرفر">
-              <strong>مساحة القرص</strong>
-              <span>فحص التخزين عبر df -h</span>
-            </button>
-            <button class="suggestion-card" data-prompt="اعرض حالة الذاكرة العشوائية RAM">
-              <strong>حالة الذاكرة</strong>
-              <span>مراقبة الذاكرة عبر free -m</span>
-            </button>
-            <button class="suggestion-card" data-prompt="اعرض قائمة الملفات في المجلد الحالي">
-              <strong>ملفات المجلد</strong>
-              <span>استعراض المحتوى عبر ls -la</span>
-            </button>
-            <button class="suggestion-card" data-prompt="اعرض العمليات الجارية حالياً ونسخة Node">
-              <strong>العمليات والبيئة</strong>
-              <span>فحص العمليات عبر ps aux</span>
-            </button>
+            ${cards
+              .map(
+                (c, i) => `
+              <button class="suggestion-card" data-idx="${i}">
+                <strong>${c.title}</strong>
+                <span>${c.sub}</span>
+              </button>
+            `
+              )
+              .join("")}
           </div>
         </div>
       `;
 
-      document.querySelectorAll(".suggestion-card").forEach((card) => {
-        card.onclick = () => sendPrompt(card.dataset.prompt || "");
+      document.querySelectorAll(".suggestion-card").forEach((el) => {
+        const item = cards[Number(el.dataset.idx)];
+        if (!item) return;
+        el.onclick = () => {
+          setMode(item.mode);
+          sendPrompt(item.prompt, item.mode);
+        };
       });
+    }
+
+    function splitReplySegments(text) {
+      const raw = (text || "").toString();
+      const regex = /```([a-zA-Z0-9_-]*)\s*\n?([\s\S]*?)```/g;
+      const segments = [];
+      let lastIndex = 0;
+      let match;
+
+      while ((match = regex.exec(raw)) !== null) {
+        if (match.index > lastIndex) {
+          const prose = raw.slice(lastIndex, match.index).trim();
+          if (prose) segments.push({ type: "text", content: prose });
+        }
+        const lang = (match[1] || "code").trim().toLowerCase();
+        const code = (match[2] || "").trim();
+        if (code) segments.push({ type: "code", lang, content: code });
+        lastIndex = regex.lastIndex;
+      }
+
+      if (lastIndex < raw.length) {
+        const rest = raw.slice(lastIndex).trim();
+        if (rest) segments.push({ type: "text", content: rest });
+      }
+
+      if (segments.length === 0 && raw.trim()) {
+        segments.push({ type: "text", content: raw.trim() });
+      }
+
+      return segments;
+    }
+
+    function isRunnableShellCommand(lang, code) {
+      const l = (lang || "").toLowerCase();
+      if (!["bash", "sh", "shell", "zsh"].includes(l)) return false;
+      const firstLine = (code || "").split("\n").map((s) => s.trim()).find(Boolean) || "";
+      return /^(df\s+-h|free\s+-m|free\s+-h|ls(\s+-la|\s+-lh|\s+-a|\s+-l)?|pwd|uname(\s+-a)?|uptime|ps(\s+aux|\s+-ef)?|node\s+-v|whoami|date)\b/i.test(firstLine);
     }
 
     function renderChat() {
@@ -783,57 +958,68 @@
 
         const badge = document.createElement("div");
         badge.className = "ai-badge";
-        badge.textContent = "✦";
+        badge.textContent = msg.mode === "code" ? "</>" : "✦";
 
         const content = document.createElement("div");
         content.className = "ai-content";
 
-        const textEl = document.createElement("div");
-        textEl.className = "ai-text";
-        textEl.textContent = msg.text;
-        content.appendChild(textEl);
+        const segments = splitReplySegments(msg.text);
+        segments.forEach((seg) => {
+          if (seg.type === "text") {
+            const p = document.createElement("div");
+            p.className = "ai-text";
+            p.textContent = seg.content;
+            content.appendChild(p);
+          } else {
+            const card = document.createElement("div");
+            card.className = "code-block";
 
-        if (msg.command) {
-          const card = document.createElement("div");
-          card.className = "cmd-card";
+            const bar = document.createElement("div");
+            bar.className = "code-toolbar";
 
-          const bar = document.createElement("div");
-          bar.className = "cmd-toolbar";
+            const langEl = document.createElement("span");
+            langEl.className = "code-lang";
+            langEl.textContent = seg.lang || "code";
 
-          const label = document.createElement("span");
-          label.className = "cmd-label";
-          label.textContent = "bash";
+            const actions = document.createElement("div");
+            actions.className = "code-actions";
 
-          const btns = document.createElement("div");
-          btns.className = "cmd-btns";
+            const copyBtn = document.createElement("button");
+            copyBtn.className = "btn-ghost";
+            copyBtn.textContent = "نسخ";
+            copyBtn.onclick = () => {
+              navigator.clipboard?.writeText(seg.content);
+              copyBtn.textContent = "تم النسخ";
+              setTimeout(() => {
+                copyBtn.textContent = "نسخ";
+              }, 1300);
+            };
 
-          const copyBtn = document.createElement("button");
-          copyBtn.className = "btn-ghost";
-          copyBtn.textContent = "نسخ";
-          copyBtn.onclick = () => {
-            navigator.clipboard?.writeText(msg.command);
-            copyBtn.textContent = "تم النسخ";
-            setTimeout(() => { copyBtn.textContent = "نسخ"; }, 1300);
-          };
+            actions.appendChild(copyBtn);
 
-          const runBtn = document.createElement("button");
-          runBtn.className = "btn-run";
-          runBtn.textContent = "▶ تنفيذ";
-          runBtn.onclick = () => runCommand(msg.command, idx);
+            if (isRunnableShellCommand(seg.lang, seg.content)) {
+              const runBtn = document.createElement("button");
+              runBtn.className = "btn-run";
+              runBtn.textContent = "▶ تنفيذ";
+              runBtn.onclick = () => {
+                const cmdLine = seg.content.split("\n").map((s) => s.trim()).find(Boolean) || "";
+                runCommand(cmdLine, idx);
+              };
+              actions.appendChild(runBtn);
+            }
 
-          btns.appendChild(copyBtn);
-          btns.appendChild(runBtn);
-          bar.appendChild(label);
-          bar.appendChild(btns);
+            bar.appendChild(langEl);
+            bar.appendChild(actions);
 
-          const pre = document.createElement("pre");
-          pre.className = "cmd-code";
-          pre.textContent = msg.command;
+            const pre = document.createElement("pre");
+            pre.className = "code-body";
+            pre.textContent = seg.content;
 
-          card.appendChild(bar);
-          card.appendChild(pre);
-          content.appendChild(card);
-        }
+            card.appendChild(bar);
+            card.appendChild(pre);
+            content.appendChild(card);
+          }
+        });
 
         if (msg.output) {
           const out = document.createElement("div");
@@ -850,27 +1036,21 @@
       chatArea.scrollTop = chatArea.scrollHeight;
     }
 
-    function extractCommand(text) {
-      const codeMatch = text.match(/```(?:bash|sh|shell|zsh)?\s*([\s\S]*?)```/i);
-      if (codeMatch && codeMatch[1].trim()) return codeMatch[1].trim();
-      const inlineMatch = text.match(/`([^`\n]+)`/);
-      if (inlineMatch && inlineMatch[1].trim()) return inlineMatch[1].trim();
-      return null;
-    }
-
-    async function sendPrompt(promptText) {
-      const trimmed = promptText.trim();
+    async function sendPrompt(promptText, forcedMode = null) {
+      const trimmed = (promptText || "").trim();
       if (!trimmed) return;
+
+      const modeToSend = forcedMode || currentMode;
 
       if (!getActiveChat()) createNewChat();
       const chat = getActiveChat();
 
       if (chat.messages.length === 0) {
-        chat.title = trimmed.slice(0, 34);
+        chat.title = trimmed.slice(0, 36);
       }
 
       chat.messages.push({ role: "user", text: trimmed });
-      chat.messages.push({ role: "ai", text: "جارٍ التفكير..." });
+      chat.messages.push({ role: "ai", text: "جارٍ التفكير...", mode: modeToSend });
       saveChats();
       renderHistory();
       renderChat();
@@ -888,13 +1068,14 @@
             "Content-Type": "application/json",
             "x-auth-token": DEFAULT_TOKEN
           },
-          body: JSON.stringify({ prompt: trimmed })
+          body: JSON.stringify({ prompt: trimmed, mode: modeToSend })
         });
 
         const data = await res.json();
         if (!res.ok) {
           chat.messages[aiIndex] = {
             role: "ai",
+            mode: modeToSend,
             text: data.error || "تعذر الحصول على رد من الخادم.",
             output: data.error || "Request failed",
             isError: true
@@ -903,13 +1084,14 @@
           const replyText = data.reply || data.message || data.text || JSON.stringify(data, null, 2);
           chat.messages[aiIndex] = {
             role: "ai",
-            text: replyText,
-            command: data.command || extractCommand(replyText)
+            mode: modeToSend,
+            text: replyText
           };
         }
       } catch (err) {
         chat.messages[aiIndex] = {
           role: "ai",
+          mode: modeToSend,
           text: "حدث خطأ في الاتصال بالخادم.",
           output: String(err.message || err),
           isError: true
@@ -974,6 +1156,8 @@
       promptInput.style.height = promptInput.scrollHeight + "px";
     });
 
+    modeChatBtn.onclick = () => setMode("chat");
+    modeCodeBtn.onclick = () => setMode("code");
     menuBtn.onclick = openDrawer;
     closeSidebar.onclick = closeDrawer;
     backdrop.onclick = closeDrawer;
@@ -984,6 +1168,7 @@
     topNewChat.onclick = createNewChat;
 
     if (!activeChatId) createNewChat();
+    setMode("chat");
     renderHistory();
     renderChat();
   </script>
